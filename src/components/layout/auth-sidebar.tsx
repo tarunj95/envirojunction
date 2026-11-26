@@ -3,10 +3,11 @@
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import Image from "next/image";
+import { usePathname } from "next/navigation";
 import { Briefcase, Building } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-const carouselItems = [
+export const defaultCarouselItems = [
   {
     src: "/signup_bg.png",
     text: "There are over 175,000 candidates looking for great jobs!"
@@ -21,21 +22,63 @@ const carouselItems = [
   }
 ];
 
-export function AuthSidebar() {
+export const organisationCarouselItems = [
+  {
+    src: "/On-Demand Specialised Expertise for every Project.png",
+    text: "On-Demand Specialised Expertise for every Project"
+  },
+  {
+    src: "/Scale Your Business with Green tenders.png",
+    text: "Scale Your Business with Green tenders"
+  },
+  {
+    src: "/Tap Into a Network of Eco Experts.png",
+    text: "Tap Into a Network of Eco Experts"
+  }
+];
+
+export const carouselItems = defaultCarouselItems;
+
+export interface AuthSidebarProps {
+  role?: string;
+  items?: Array<{ src: string; text: string }>;
+}
+
+export function AuthSidebar({ role, items }: AuthSidebarProps = {}) {
+  const pathname = usePathname();
+  const [searchOrg, setSearchOrg] = useState(false);
+
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      const params = new URLSearchParams(window.location.search);
+      setSearchOrg(params.get("type") === "organisation" || params.get("role") === "organisation");
+    }
+  }, []);
+
+  const isOrg = Boolean(
+    role === "organisation" ||
+    role === "org" ||
+    pathname?.includes("/signup/organisation") ||
+    searchOrg
+  );
+
+  const activeItems = items || (isOrg ? organisationCarouselItems : defaultCarouselItems);
+
   const [currentIdx, setCurrentIdx] = useState(0);
 
   useEffect(() => {
+    setCurrentIdx(0);
     const interval = setInterval(() => {
-      setCurrentIdx((prev) => (prev + 1) % carouselItems.length);
+      setCurrentIdx((prev) => (prev + 1) % activeItems.length);
     }, 5000);
     return () => clearInterval(interval);
-  }, []);
+  }, [activeItems]);
 
   return (
     <div className="relative hidden w-[45%] lg:block overflow-hidden">
       {/* Background Carousel */}
       <div className="absolute inset-0 z-0">
-        {carouselItems.map((item, idx) => (
+        {activeItems.map((item, idx) => (
           <div
             key={item.src}
             className={cn(
@@ -64,7 +107,7 @@ export function AuthSidebar() {
         {/* Main Content */}
         <div className="mb-20">
           <div className="relative h-40">
-            {carouselItems.map((item, idx) => (
+            {activeItems.map((item, idx) => (
               <h1
                 key={`text-${idx}`}
                 className={cn(
@@ -114,7 +157,7 @@ export function AuthSidebar() {
 
           {/* Carousel Indicators */}
           <div className="mt-12 flex gap-2">
-            {carouselItems.map((_, idx) => (
+            {activeItems.map((_, idx) => (
               <div
                 key={idx}
                 className={cn(

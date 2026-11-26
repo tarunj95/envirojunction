@@ -165,6 +165,17 @@ function HomeContent() {
   const [hasNextPage, setHasNextPage] = useState(true);
   const observerTarget = useRef<HTMLDivElement | null>(null);
 
+  const filteredItems = useMemo(() => {
+    if (!searchQuery.trim()) return feedItems;
+    const query = searchQuery.toLowerCase();
+    return feedItems.filter(
+      (item) =>
+        (item.title?.toLowerCase() || "").includes(query) ||
+        (item.description?.toLowerCase() || "").includes(query) ||
+        (item.author?.toLowerCase() || item.organisation?.toLowerCase() || "").includes(query)
+    );
+  }, [searchQuery, feedItems]);
+
   // Step 1: Check authentication & calculate profile completion (> 70% requirement)
   useEffect(() => {
     const verifyProfileAccess = async () => {
@@ -269,18 +280,20 @@ function HomeContent() {
   }, [checkingProfile, profileScore, isOrganisation, isAdmin, fetchPage]);
 
   const loadNextPage = useCallback(() => {
-    if (!loading && !loadingMore && hasNextPage) {
+    if (!loading && !loadingMore && hasNextPage && filteredItems.length > 0) {
       const nextP = page + 1;
       setPage(nextP);
       fetchPage(nextP);
     }
-  }, [loading, loadingMore, hasNextPage, page, fetchPage]);
+  }, [loading, loadingMore, hasNextPage, page, fetchPage, filteredItems.length]);
 
   // Infinite Scroll Observer
   useEffect(() => {
+    if (filteredItems.length === 0) return;
+
     const observer = new IntersectionObserver(
       (entries) => {
-        if (entries[0].isIntersecting && hasNextPage && !loading && !loadingMore) {
+        if (entries[0].isIntersecting && hasNextPage && !loading && !loadingMore && filteredItems.length > 0) {
           loadNextPage();
         }
       },
@@ -291,7 +304,7 @@ function HomeContent() {
     return () => {
       if (target) observer.unobserve(target);
     };
-  }, [hasNextPage, loading, loadingMore, loadNextPage]);
+  }, [hasNextPage, loading, loadingMore, loadNextPage, filteredItems.length]);
 
   // Stories
   const storiesData = useMemo(() => {
@@ -340,17 +353,6 @@ function HomeContent() {
     const combined = [...fromNews, ...defaultImages];
     return combined.slice(0, 9);
   }, [newsOnly]);
-
-  const filteredItems = useMemo(() => {
-    if (!searchQuery.trim()) return feedItems;
-    const query = searchQuery.toLowerCase();
-    return feedItems.filter(
-      (item) =>
-        (item.title?.toLowerCase() || "").includes(query) ||
-        (item.description?.toLowerCase() || "").includes(query) ||
-        (item.author?.toLowerCase() || item.organisation?.toLowerCase() || "").includes(query)
-    );
-  }, [searchQuery, feedItems]);
 
   useEffect(() => {
     if (!isStoryViewerOpen || isStoryPaused || storiesData.length === 0) {
@@ -611,100 +613,126 @@ function HomeContent() {
         <div className="flex flex-col lg:flex-row gap-8 items-start w-full">
           {/* LEFT COLUMN: LATEST POSTS FEED */}
           <section className="flex-1 min-w-0 w-full space-y-8">
-            {filteredItems.length === 0 && !loading ? (
+            {loading ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-2 xl:grid-cols-3 gap-5">
+                {[1, 2, 3, 4, 5, 6].map((n) => (
+                  <div key={n} className="bg-white border border-gray-100 rounded-3xl overflow-hidden shadow-xs animate-pulse">
+                    <div className="h-44 sm:h-48 bg-slate-200" />
+                    <div className="p-4 sm:p-5 space-y-3">
+                      <div className="h-4 bg-slate-200 rounded w-1/3" />
+                      <div className="h-5 bg-slate-200 rounded w-5/6" />
+                      <div className="h-3 bg-slate-100 rounded w-full" />
+                      <div className="h-3 bg-slate-100 rounded w-4/5" />
+                      <div className="pt-3 border-t border-gray-100 flex justify-between">
+                        <div className="h-3 bg-slate-200 rounded w-1/4" />
+                        <div className="h-3 bg-slate-200 rounded w-1/4" />
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : filteredItems.length === 0 ? (
               <div className="p-12 text-center bg-white rounded-3xl border border-dashed border-gray-200">
-                <p className="text-gray-500 font-medium">No posts found matching your search term.</p>
-                <button
-                  onClick={() => setSearchQuery("")}
-                  className="mt-4 px-5 py-2 text-xs font-semibold bg-[#315D40] text-white rounded-full hover:bg-emerald-800 transition-colors"
-                >
-                  Clear Search
-                </button>
+                <p className="text-gray-500 font-medium">
+                  {searchQuery.trim()
+                    ? "No posts found matching your search term."
+                    : "No posts are available at this moment. Please check back shortly."}
+                </p>
+                {searchQuery.trim() && (
+                  <button
+                    onClick={() => setSearchQuery("")}
+                    className="mt-4 px-5 py-2 text-xs font-semibold bg-[#315D40] text-white rounded-full hover:bg-emerald-800 transition-colors cursor-pointer"
+                  >
+                    Clear Search
+                  </button>
+                )}
               </div>
             ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-2 xl:grid-cols-3 gap-5">
-                {filteredItems.map((item) => {
-                  const isNews = item.feedType === "news";
-                  const imageUrl = isNews
-                    ? item.image || "https://images.unsplash.com/photo-1517245386807-bb43f82c33c4?auto=format&fit=crop&q=80&w=600"
-                    : "https://images.unsplash.com/photo-1522071820081-009f0129c71c?auto=format&fit=crop&q=80&w=600";
+              <>
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-2 xl:grid-cols-3 gap-5">
+                  {filteredItems.map((item) => {
+                    const isNews = item.feedType === "news";
+                    const imageUrl = isNews
+                      ? item.image || "https://images.unsplash.com/photo-1517245386807-bb43f82c33c4?auto=format&fit=crop&q=80&w=600"
+                      : "https://images.unsplash.com/photo-1522071820081-009f0129c71c?auto=format&fit=crop&q=80&w=600";
 
-                  const category = isNews ? item.category || "News" : item.job_type || item.type || "Job";
-                  const title = item.title;
-                  const description = item.description || "";
-                  const author = isNews ? item.author || "Editorial" : item.company || item.organisation || "Company";
-                  const authorColor = isNews ? "bg-indigo-600" : "bg-emerald-600";
-                  const date = new Date(item.sortDate).toLocaleDateString("en-GB", {
-                    day: "2-digit",
-                    month: "short",
-                    year: "numeric",
-                  });
-                  const readTime = isNews ? "5 mins read" : item.location || "Remote";
+                    const category = isNews ? item.category || "News" : item.job_type || item.type || "Job";
+                    const title = item.title;
+                    const description = item.description || "";
+                    const author = isNews ? item.author || "Editorial" : item.company || item.organisation || "Company";
+                    const authorColor = isNews ? "bg-indigo-600" : "bg-emerald-600";
+                    const date = new Date(item.sortDate).toLocaleDateString("en-GB", {
+                      day: "2-digit",
+                      month: "short",
+                      year: "numeric",
+                    });
+                    const readTime = isNews ? "5 mins read" : item.location || "Remote";
 
-                  return (
-                    <Link href={isNews ? "/news" : `/jobs/${item._id}`} key={item._id} className="block h-full">
-                      <article className="group h-full flex flex-col bg-white border border-gray-100 rounded-2xl sm:rounded-3xl overflow-hidden shadow-xs hover:shadow-md transition-all duration-300 cursor-pointer">
-                        <div className="relative h-44 sm:h-48 overflow-hidden bg-slate-100">
-                          <img
-                            src={imageUrl}
-                            alt={title}
-                            className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
-                            onError={(e) => {
-                              (e.target as HTMLImageElement).src =
-                                "https://images.unsplash.com/photo-1451187580459-43490279c0fa?auto=format&fit=crop&q=80&w=600";
-                            }}
-                          />
-                          <span className="absolute top-3 right-3 bg-white/95 backdrop-blur-xs text-[10px] font-extrabold px-2.5 py-1 rounded-full shadow-2xs text-[#315D40] uppercase tracking-widest">
-                            {isNews ? "NEWS" : "JOB"}
-                          </span>
-                        </div>
-
-                        <div className="p-4 sm:p-5 flex-1 flex flex-col justify-between space-y-3">
-                          <div className="space-y-2">
-                            <span className="inline-block text-[11px] font-bold tracking-wider text-[#315D40] uppercase bg-emerald-50 px-2.5 py-0.5 rounded-full truncate max-w-[85%]">
-                              {category}
+                    return (
+                      <Link href={isNews ? "/news" : `/jobs/${item._id}`} key={item._id} className="block h-full">
+                        <article className="group h-full flex flex-col bg-white border border-gray-100 rounded-2xl sm:rounded-3xl overflow-hidden shadow-xs hover:shadow-md transition-all duration-300 cursor-pointer">
+                          <div className="relative h-44 sm:h-48 overflow-hidden bg-slate-100">
+                            <img
+                              src={imageUrl}
+                              alt={title}
+                              className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+                              onError={(e) => {
+                                (e.target as HTMLImageElement).src =
+                                  "https://images.unsplash.com/photo-1451187580459-43490279c0fa?auto=format&fit=crop&q=80&w=600";
+                              }}
+                            />
+                            <span className="absolute top-3 right-3 bg-white/95 backdrop-blur-xs text-[10px] font-extrabold px-2.5 py-1 rounded-full shadow-2xs text-[#315D40] uppercase tracking-widest">
+                              {isNews ? "NEWS" : "JOB"}
                             </span>
-                            <h3 className="text-sm sm:text-base font-bold text-gray-900 leading-snug group-hover:text-[#315D40] transition-colors line-clamp-2">
-                              {title}
-                            </h3>
-                            <p className="text-xs text-gray-500 leading-relaxed line-clamp-2 sm:line-clamp-3">{description}</p>
                           </div>
 
-                          <div className="flex items-center justify-between border-t border-gray-100 pt-3 text-[11px] font-semibold text-gray-600">
-                            <div className="flex items-center gap-1.5 min-w-0">
-                              <span
-                                className={`w-5 h-5 rounded-full ${authorColor} flex items-center justify-center text-white text-[9px] shrink-0`}
-                              >
-                                {isNews ? "📝" : "🏢"}
+                          <div className="p-4 sm:p-5 flex-1 flex flex-col justify-between space-y-3">
+                            <div className="space-y-2">
+                              <span className="inline-block text-[11px] font-bold tracking-wider text-[#315D40] uppercase bg-emerald-50 px-2.5 py-0.5 rounded-full truncate max-w-[85%]">
+                                {category}
                               </span>
-                              <span className="truncate max-w-[90px] sm:max-w-[110px]">{author}</span>
+                              <h3 className="text-sm sm:text-base font-bold text-gray-900 leading-snug group-hover:text-[#315D40] transition-colors line-clamp-2">
+                                {title}
+                              </h3>
+                              <p className="text-xs text-gray-500 leading-relaxed line-clamp-2 sm:line-clamp-3">{description}</p>
                             </div>
-                            <div className="flex items-center gap-1 text-gray-400 shrink-0 text-[10px] sm:text-[11px]">
-                              <span>{date}</span>
-                              <span>•</span>
-                              <span className="truncate max-w-[70px] sm:max-w-[90px]">{readTime}</span>
+
+                            <div className="flex items-center justify-between border-t border-gray-100 pt-3 text-[11px] font-semibold text-gray-600">
+                              <div className="flex items-center gap-1.5 min-w-0">
+                                <span
+                                  className={`w-5 h-5 rounded-full ${authorColor} flex items-center justify-center text-white text-[9px] shrink-0`}
+                                >
+                                  {isNews ? "📝" : "🏢"}
+                                </span>
+                                <span className="truncate max-w-[90px] sm:max-w-[110px]">{author}</span>
+                              </div>
+                              <div className="flex items-center gap-1 text-gray-400 shrink-0 text-[10px] sm:text-[11px]">
+                                <span>{date}</span>
+                                <span>•</span>
+                                <span className="truncate max-w-[70px] sm:max-w-[90px]">{readTime}</span>
+                              </div>
                             </div>
                           </div>
-                        </div>
-                      </article>
-                    </Link>
-                  );
-                })}
-              </div>
-            )}
-
-            {/* Loading & Infinite Scroll Target */}
-            <div ref={observerTarget} className="py-8 flex justify-center">
-              {loadingMore && (
-                <div className="flex items-center gap-2 text-[#315D40] font-semibold text-sm">
-                  <span className="w-5 h-5 border-2 border-[#315D40] border-t-transparent rounded-full animate-spin"></span>
-                  Loading more items...
+                        </article>
+                      </Link>
+                    );
+                  })}
                 </div>
-              )}
-              {!hasNextPage && filteredItems.length > 0 && !loading && (
-                <div className="text-gray-400 text-sm font-medium">You have reached the end of the feed.</div>
-              )}
-            </div>
+
+                {/* Loading & Infinite Scroll Target */}
+                <div ref={observerTarget} className="py-8 flex justify-center">
+                  {loadingMore && (
+                    <div className="flex items-center gap-2 text-[#315D40] font-semibold text-sm">
+                      <span className="w-5 h-5 border-2 border-[#315D40] border-t-transparent rounded-full animate-spin"></span>
+                      Loading more items...
+                    </div>
+                  )}
+                  {!hasNextPage && filteredItems.length > 0 && !loading && (
+                    <div className="text-gray-400 text-sm font-medium">You have reached the end of the feed.</div>
+                  )}
+                </div>
+              </>
+            )}
           </section>
 
           {/* RIGHT COLUMN: SIDEBAR */}

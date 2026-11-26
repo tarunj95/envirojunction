@@ -377,6 +377,7 @@ export default function SigninPage() {
                   disabled={isLoading}
                   sx={{
                     background: social.color,
+                    backgroundColor: social.name === 'instagram' ? 'transparent' : social.color,
                     border: social.border ? `1px solid ${social.border}` : 'none',
                     color: social.iconColor,
                     width: 44,
@@ -389,6 +390,9 @@ export default function SigninPage() {
                     boxShadow: '0 2px 8px rgba(0,0,0,0.05)',
                     transition: 'all 0.2s',
                     '&:hover': {
+                      background: social.color,
+                      backgroundColor: social.name === 'instagram' ? 'transparent' : social.color,
+                      color: social.iconColor,
                       opacity: 0.9,
                       transform: 'translateY(-2px)'
                     },

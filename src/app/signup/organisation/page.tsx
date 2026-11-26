@@ -406,7 +406,7 @@ export default function OrganisationSignupPage() {
       py: { xs: 4, lg: 0 },
       px: { xs: 2, sm: 3, lg: 0 }
     }}>
-      <AuthLeftPanel />
+      <AuthLeftPanel role="organisation" />
 
       {/* Right Section - White space */}
       <Box sx={{
@@ -761,6 +761,7 @@ export default function OrganisationSignupPage() {
                     disabled={isLoading}
                     sx={{
                       background: social.color,
+                      backgroundColor: social.name === 'instagram' ? 'transparent' : social.color,
                       border: social.border ? `1px solid ${social.border}` : 'none',
                       color: social.iconColor,
                       width: 44,
@@ -773,6 +774,9 @@ export default function OrganisationSignupPage() {
                       boxShadow: '0 2px 6px rgba(0,0,0,0.06)',
                       transition: 'all 0.2s',
                       '&:hover': {
+                        background: social.color,
+                        backgroundColor: social.name === 'instagram' ? 'transparent' : social.color,
+                        color: social.iconColor,
                         opacity: 0.9,
                         transform: 'translateY(-2px)'
                       },
