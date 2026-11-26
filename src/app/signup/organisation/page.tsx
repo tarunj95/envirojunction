@@ -25,6 +25,7 @@ import {
   Select,
   MenuItem,
   Chip,
+  Tooltip,
   Dialog,
   DialogTitle,
   DialogContent,
@@ -89,10 +90,26 @@ export default function OrganisationSignupPage() {
 
   // Logo upload state
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const expertiseBoxRef = useRef<HTMLDivElement>(null);
   const [logoFile, setLogoFile] = useState<File | null>(null);
   const [logoPreview, setLogoPreview] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [isExpertiseMenuOpen, setIsExpertiseMenuOpen] = useState(false);
+
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (expertiseBoxRef.current && !expertiseBoxRef.current.contains(event.target as Node)) {
+        setIsExpertiseMenuOpen(false);
+      }
+    };
+
+    if (isExpertiseMenuOpen) {
+      document.addEventListener('mousedown', handleClickOutside);
+    }
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+    };
+  }, [isExpertiseMenuOpen]);
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -831,13 +848,20 @@ export default function OrganisationSignupPage() {
             <Stack spacing={2.5}>
               {/* Area of Expertise Box matching Image 2 */}
               <Box
+                ref={expertiseBoxRef}
+                onClick={() => setIsExpertiseMenuOpen((prev) => !prev)}
                 sx={{
                   position: 'relative',
                   border: '1.5px solid #2d6a4f',
                   borderRadius: '10px',
                   p: 2,
                   pt: 2.2,
-                  bgcolor: '#ffffff'
+                  bgcolor: '#ffffff',
+                  cursor: 'pointer',
+                  transition: 'border-color 0.2s ease',
+                  '&:hover': {
+                    borderColor: '#1e6b52'
+                  }
                 }}
               >
                 {/* Outlined Legend Header */}
@@ -850,7 +874,8 @@ export default function OrganisationSignupPage() {
                     px: 0.8,
                     display: 'flex',
                     alignItems: 'center',
-                    gap: 0.4
+                    gap: 0.4,
+                    pointerEvents: 'none'
                   }}
                 >
                   <Typography sx={{ fontSize: '0.85rem', fontWeight: 600, color: '#1f2937' }}>
@@ -862,7 +887,10 @@ export default function OrganisationSignupPage() {
                 {/* Chevron icon toggling dropdown */}
                 <IconButton
                   size="small"
-                  onClick={() => setIsExpertiseMenuOpen(!isExpertiseMenuOpen)}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setIsExpertiseMenuOpen((prev) => !prev);
+                  }}
                   sx={{
                     position: 'absolute',
                     right: 8,
@@ -879,40 +907,130 @@ export default function OrganisationSignupPage() {
                 </IconButton>
 
                 {/* Selected Expertise Badges */}
-                <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, pr: 4 }}>
-                  {formik.values.expertise.map((item) => {
-                    const isOrange = item === "Invasive Species Control";
-                    return (
-                      <Chip
-                        key={item}
-                        label={item}
-                        onDelete={() => handleToggleExpertise(item)}
-                        sx={{
-                          borderRadius: '16px',
-                          fontSize: '0.8rem',
-                          fontWeight: 500,
-                          bgcolor: isOrange ? '#fef3c7' : '#e6f4ea',
-                          color: isOrange ? '#b45309' : '#135341',
-                          border: isOrange ? '1px solid #fde68a' : '1px solid #c7eed8',
-                          height: 'auto',
-                          py: 0.5,
-                          '& .MuiChip-label': {
-                            px: 1.2,
-                          },
-                          '& .MuiChip-deleteIcon': {
-                            color: isOrange ? '#b45309' : '#135341',
-                            fontSize: '16px',
+                <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, pr: 4, alignItems: 'center' }}>
+                  {formik.values.expertise.length > 2 ? (
+                    <>
+                      {formik.values.expertise.slice(0, 2).map((item) => {
+                        const isOrange = item === "Invasive Species Control";
+                        return (
+                          <Chip
+                            key={item}
+                            label={item}
+                            onDelete={(e) => {
+                              e.stopPropagation();
+                              handleToggleExpertise(item);
+                            }}
+                            sx={{
+                              borderRadius: '16px',
+                              fontSize: '0.8rem',
+                              fontWeight: 500,
+                              bgcolor: isOrange ? '#fef3c7' : '#e6f4ea',
+                              color: isOrange ? '#b45309' : '#135341',
+                              border: isOrange ? '1px solid #fde68a' : '1px solid #c7eed8',
+                              height: 'auto',
+                              py: 0.5,
+                              maxWidth: '100%',
+                              '& .MuiChip-label': {
+                                px: 1.2,
+                                overflow: 'hidden',
+                                textOverflow: 'ellipsis',
+                                whiteSpace: 'nowrap'
+                              },
+                              '& .MuiChip-deleteIcon': {
+                                color: isOrange ? '#b45309' : '#135341',
+                                fontSize: '16px',
+                                '&:hover': {
+                                  color: isOrange ? '#92400e' : '#04422b',
+                                }
+                              }
+                            }}
+                          />
+                        );
+                      })}
+                      <Tooltip
+                        title={
+                          <Box sx={{ p: 0.5 }}>
+                            <Typography sx={{ fontSize: '0.75rem', fontWeight: 600, color: '#f8fafc', mb: 0.5 }}>
+                              Additional Selected Areas:
+                            </Typography>
+                            {formik.values.expertise.slice(2).map((item) => (
+                              <Typography key={item} sx={{ fontSize: '0.72rem', color: '#e2e8f0', py: 0.2 }}>
+                                • {item}
+                              </Typography>
+                            ))}
+                          </Box>
+                        }
+                        arrow
+                      >
+                        <Chip
+                          label={`+${formik.values.expertise.length - 2} More`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setIsExpertiseMenuOpen((prev) => !prev);
+                          }}
+                          sx={{
+                            borderRadius: '16px',
+                            fontSize: '0.8rem',
+                            fontWeight: 600,
+                            bgcolor: '#e6f4ea',
+                            color: '#135341',
+                            border: '1px solid #c7eed8',
+                            height: 'auto',
+                            py: 0.5,
+                            cursor: 'pointer',
                             '&:hover': {
-                              color: isOrange ? '#92400e' : '#04422b',
+                              bgcolor: '#c7eed8',
+                            },
+                            '& .MuiChip-label': {
+                              px: 1.2,
                             }
-                          }
-                        }}
-                      />
-                    );
-                  })}
+                          }}
+                        />
+                      </Tooltip>
+                    </>
+                  ) : (
+                    formik.values.expertise.map((item) => {
+                      const isOrange = item === "Invasive Species Control";
+                      return (
+                        <Chip
+                          key={item}
+                          label={item}
+                          onDelete={(e) => {
+                            e.stopPropagation();
+                            handleToggleExpertise(item);
+                          }}
+                          sx={{
+                            borderRadius: '16px',
+                            fontSize: '0.8rem',
+                            fontWeight: 500,
+                            bgcolor: isOrange ? '#fef3c7' : '#e6f4ea',
+                            color: isOrange ? '#b45309' : '#135341',
+                            border: isOrange ? '1px solid #fde68a' : '1px solid #c7eed8',
+                            height: 'auto',
+                            py: 0.5,
+                            maxWidth: '100%',
+                            '& .MuiChip-label': {
+                              px: 1.2,
+                              overflow: 'hidden',
+                              textOverflow: 'ellipsis',
+                              whiteSpace: 'nowrap'
+                            },
+                            '& .MuiChip-deleteIcon': {
+                              color: isOrange ? '#b45309' : '#135341',
+                              fontSize: '16px',
+                              '&:hover': {
+                                color: isOrange ? '#92400e' : '#04422b',
+                              }
+                            }
+                          }}
+                        />
+                      );
+                    })
+                  )}
+
                   {formik.values.expertise.length === 0 && (
                     <Typography sx={{ color: '#9ca3af', fontSize: '0.85rem', py: 0.5 }}>
-                      Click the arrow on the right to select areas of expertise...
+                      Click to select areas of expertise...
                     </Typography>
                   )}
                 </Box>
@@ -920,17 +1038,53 @@ export default function OrganisationSignupPage() {
                 {/* Dropdown Options List */}
                 {isExpertiseMenuOpen && (
                   <Box
+                    onClick={(e) => e.stopPropagation()}
                     sx={{
                       mt: 2,
                       pt: 1.5,
                       borderTop: '1px solid #f1f5f9',
-                      maxHeight: '160px',
+                      maxHeight: '180px',
                       overflowY: 'auto'
                     }}
                   >
-                    <Typography sx={{ fontSize: '0.75rem', fontWeight: 700, color: '#64748b', mb: 1, textTransform: 'uppercase' }}>
-                      Choose or remove expertise:
-                    </Typography>
+                    <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
+                      <Typography sx={{ fontSize: '0.75rem', fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>
+                        Choose or remove expertise:
+                      </Typography>
+                      <Box sx={{ display: 'flex', gap: 1 }}>
+                        <Button
+                          size="small"
+                          onClick={() => formik.setFieldValue('expertise', [...ALL_EXPERTISE_OPTIONS])}
+                          sx={{
+                            textTransform: 'none',
+                            fontSize: '0.75rem',
+                            fontWeight: 600,
+                            color: '#1e6b52',
+                            p: 0,
+                            minWidth: 'auto',
+                            '&:hover': { bgcolor: 'transparent', textDecoration: 'underline' }
+                          }}
+                        >
+                          Select All
+                        </Button>
+                        <Typography sx={{ color: '#cbd5e1', fontSize: '0.75rem' }}>|</Typography>
+                        <Button
+                          size="small"
+                          onClick={() => formik.setFieldValue('expertise', [])}
+                          sx={{
+                            textTransform: 'none',
+                            fontSize: '0.75rem',
+                            fontWeight: 600,
+                            color: '#ef4444',
+                            p: 0,
+                            minWidth: 'auto',
+                            '&:hover': { bgcolor: 'transparent', textDecoration: 'underline' }
+                          }}
+                        >
+                          Clear All
+                        </Button>
+                      </Box>
+                    </Box>
                     <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.8 }}>
                       {ALL_EXPERTISE_OPTIONS.map((opt) => {
                         const isSelected = formik.values.expertise.includes(opt);

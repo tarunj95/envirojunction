@@ -16,9 +16,10 @@ import { getTenderSectorTag } from "@/utils/environmentalTags";
 interface TenderCardProps {
   tender: Tender;
   viewMode?: "list" | "grid";
+  currentPage?: number;
 }
 
-export function TenderCard({ tender, viewMode = "list" }: TenderCardProps) {
+export function TenderCard({ tender, viewMode = "list", currentPage = 1 }: TenderCardProps) {
   const [isSaved, setIsSaved] = useState(false);
   const sectorTag = getTenderSectorTag({
     title: tender.title,
@@ -27,6 +28,7 @@ export function TenderCard({ tender, viewMode = "list" }: TenderCardProps) {
   });
 
   const isList = viewMode === "list";
+  const detailHref = `/tenders/${tender.id}${currentPage > 1 ? `?fromPage=${currentPage}` : ""}`;
 
   return (
     <Card 
@@ -47,7 +49,7 @@ export function TenderCard({ tender, viewMode = "list" }: TenderCardProps) {
           {/* Middle/Content Details */}
           <div className="flex-grow min-w-0">
             <h3 className="font-semibold text-lg text-gray-900 hover:text-emerald-700 transition-colors leading-snug truncate-title">
-              <Link href={`/tenders/${tender.id}`}>
+              <Link href={detailHref}>
                 {tender.title}
               </Link>
             </h3>

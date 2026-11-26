@@ -62,4 +62,15 @@
   .delay-150 {
     animation-delay: 150ms;
   }
+
+  /* Hide scrollbars across all browsers */
+  .scrollbar-none::-webkit-scrollbar,
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+  .scrollbar-none,
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
 }

@@ -13,7 +13,7 @@ import {
 } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { Search, MapPin, LayoutGrid, List, ChevronLeft, ChevronRight, X, Layers, SlidersHorizontal } from "lucide-react";
+import { Search, MapPin, LayoutGrid, List, ChevronLeft, ChevronRight, X, Layers, SlidersHorizontal, Newspaper, ArrowRight } from "lucide-react";
 import Link from "next/link";
 import Accordion from "@mui/material/Accordion";
 import AccordionSummary from "@mui/material/AccordionSummary";
@@ -43,7 +43,21 @@ function JobsContent() {
 
   const [viewMode, setViewMode] = useState<'list' | 'grid'>('list');
   const [pageSize, setPageSize] = useState<number>(12);
-  const [currentPage, setCurrentPage] = useState<number>(1);
+  const [currentPage, setCurrentPage] = useState<number>(() => {
+    const pageParam = searchParams.get("page");
+    if (pageParam) {
+      const p = parseInt(pageParam, 10);
+      if (!isNaN(p) && p > 0) return p;
+    }
+    if (typeof window !== 'undefined') {
+      const saved = sessionStorage.getItem("jobs_currentPage");
+      if (saved) {
+        const p = parseInt(saved, 10);
+        if (!isNaN(p) && p > 0) return p;
+      }
+    }
+    return 1;
+  });
   const [jobsData, setJobsData] = useState<Job[]>([]);
   const [totalPages, setTotalPages] = useState<number>(1);
   const [totalJobs, setTotalJobs] = useState<number>(0);
@@ -54,15 +68,87 @@ function JobsContent() {
   const [searchKeyword, setSearchKeyword] = useState("");
   const [locationKeyword, setLocationKeyword] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("all");
+  const [matchingNews, setMatchingNews] = useState<any[]>([]);
 
-  // Read search query parameter from URL on load (e.g. from header search)
+  const resetPage = () => {
+    setCurrentPage(1);
+    if (typeof window !== 'undefined') {
+      sessionStorage.setItem("jobs_currentPage", "1");
+      const params = new URLSearchParams(window.location.search);
+      if (params.has("page")) {
+        params.delete("page");
+        const qs = params.toString();
+        const newUrl = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
+        window.history.replaceState(null, "", newUrl);
+      }
+    }
+  };
+
+  // Sync URL searchParams with searchKeyword and currentPage
   useEffect(() => {
     const q = searchParams.get("search");
     if (q) {
       setSearchKeyword(q);
-      setCurrentPage(1);
+    }
+
+    const p = searchParams.get("page");
+    if (p) {
+      const pageNum = parseInt(p, 10);
+      if (!isNaN(pageNum) && pageNum > 0) {
+        setCurrentPage(pageNum);
+        if (typeof window !== 'undefined') {
+          sessionStorage.setItem("jobs_currentPage", String(pageNum));
+        }
+      }
     }
   }, [searchParams]);
+
+  // Handle browser back/forward popstate
+  useEffect(() => {
+    const handlePopState = () => {
+      const params = new URLSearchParams(window.location.search);
+      const p = params.get("page");
+      if (p) {
+        const pageNum = parseInt(p, 10);
+        if (!isNaN(pageNum) && pageNum > 0) {
+          setCurrentPage(pageNum);
+          sessionStorage.setItem("jobs_currentPage", String(pageNum));
+          return;
+        }
+      }
+      const saved = sessionStorage.getItem("jobs_currentPage");
+      if (saved) {
+        const pageNum = parseInt(saved, 10);
+        if (!isNaN(pageNum) && pageNum > 0) {
+          setCurrentPage(pageNum);
+          return;
+        }
+      }
+      setCurrentPage(1);
+    };
+
+    window.addEventListener("popstate", handlePopState);
+    return () => window.removeEventListener("popstate", handlePopState);
+  }, []);
+
+  // Check for matching news articles when a search keyword is entered
+  useEffect(() => {
+    if (!searchKeyword.trim()) {
+      setMatchingNews([]);
+      return;
+    }
+    let cancelled = false;
+    api.get("/news", { params: { search: searchKeyword.trim(), limit: 3 } })
+      .then((res) => {
+        if (!cancelled && res.data?.data) {
+          setMatchingNews(res.data.data);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [searchKeyword]);
 
   // Sidebar Filter States matching environmental industry & actual database
   const [empTypes, setEmpTypes] = useState<Record<string, boolean>>({
@@ -96,17 +182,17 @@ function JobsContent() {
 
   const handleEmpTypeChange = (type: string) => {
     setEmpTypes(prev => ({ ...prev, [type]: !prev[type] }));
-    setCurrentPage(1);
+    resetPage();
   };
 
   const handleCategoryChange = (cat: string) => {
     setCategories(prev => ({ ...prev, [cat]: !prev[cat] }));
-    setCurrentPage(1);
+    resetPage();
   };
 
   const handleJobLevelChange = (level: string) => {
     setJobLevels(prev => ({ ...prev, [level]: !prev[level] }));
-    setCurrentPage(1);
+    resetPage();
   };
 
   const handleResetFilters = () => {
@@ -139,7 +225,7 @@ function JobsContent() {
       "Senior / Lead": false,
       "Director & Above": false,
     });
-    setCurrentPage(1);
+    resetPage();
   };
 
   // Fetch jobs from backend
@@ -255,12 +341,32 @@ function JobsContent() {
     return filteredJobs;
   }, [filteredJobs, sortBy]);
 
-  // Requirement: Scroll to top smoothly when page changes
+  const hasActiveSidebarFilters = Boolean(
+    Object.values(empTypes).some(Boolean) || 
+    Object.values(categories).some(Boolean) || 
+    Object.values(jobLevels).some(Boolean)
+  );
+
+  const effectiveTotalJobs = hasActiveSidebarFilters ? displayedJobs.length : totalJobs;
+  const effectiveTotalPages = hasActiveSidebarFilters ? 1 : totalPages;
+
+  // Requirement: Scroll to top smoothly when page changes & persist page state
   const handlePageChange = (page: number) => {
-    if (page >= 1 && page <= totalPages) {
+    if (page >= 1 && page <= effectiveTotalPages) {
       setCurrentPage(page);
       if (typeof window !== 'undefined') {
+        sessionStorage.setItem("jobs_currentPage", String(page));
         window.scrollTo({ top: 0, behavior: 'smooth' });
+
+        const params = new URLSearchParams(window.location.search);
+        if (page > 1) {
+          params.set("page", String(page));
+        } else {
+          params.delete("page");
+        }
+        const qs = params.toString();
+        const newUrl = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
+        window.history.pushState(null, "", newUrl);
       }
     }
   };
@@ -300,13 +406,13 @@ function JobsContent() {
                 value={searchKeyword}
                 onChange={(e) => {
                   setSearchKeyword(e.target.value);
-                  setCurrentPage(1);
+                  resetPage();
                 }}
               />
               {searchKeyword && (
                 <X 
                   className="h-4 w-4 text-gray-400 hover:text-gray-600 cursor-pointer ml-1" 
-                  onClick={() => { setSearchKeyword(""); setCurrentPage(1); }} 
+                  onClick={() => { setSearchKeyword(""); resetPage(); }} 
                 />
               )}
             </div>
@@ -320,13 +426,13 @@ function JobsContent() {
                 value={locationKeyword}
                 onChange={(e) => {
                   setLocationKeyword(e.target.value);
-                  setCurrentPage(1);
+                  resetPage();
                 }}
               />
               {locationKeyword && (
                 <X 
                   className="h-4 w-4 text-gray-400 hover:text-gray-600 cursor-pointer ml-1" 
-                  onClick={() => { setLocationKeyword(""); setCurrentPage(1); }} 
+                  onClick={() => { setLocationKeyword(""); resetPage(); }} 
                 />
               )}
             </div>
@@ -338,7 +444,7 @@ function JobsContent() {
                 value={categoryFilter}
                 onValueChange={(val) => {
                   setCategoryFilter(val);
-                  setCurrentPage(1);
+                  resetPage();
                 }}
               >
                 <SelectTrigger className="border-0 focus:ring-0 shadow-none p-0 h-auto text-sm text-gray-600 bg-transparent w-full">
@@ -369,7 +475,7 @@ function JobsContent() {
 
             {/* Search Trigger Button */}
             <Button 
-              onClick={() => setCurrentPage(1)} 
+              onClick={() => resetPage()} 
               className="bg-[#315D40] hover:bg-[#254A32] text-white px-8 mt-2 md:mt-0 w-full md:w-auto font-semibold rounded-lg"
             >
               Find Jobs
@@ -386,19 +492,19 @@ function JobsContent() {
             {searchKeyword && (
               <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-white border border-emerald-200 text-emerald-800 rounded-full text-xs font-medium shadow-xs">
                 Keyword: {searchKeyword} 
-                <X className="h-3 w-3 cursor-pointer text-emerald-600 hover:text-emerald-900" onClick={() => { setSearchKeyword(""); setCurrentPage(1); }} />
+                <X className="h-3 w-3 cursor-pointer text-emerald-600 hover:text-emerald-900" onClick={() => { setSearchKeyword(""); resetPage(); }} />
               </span>
             )}
             {locationKeyword && (
               <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-white border border-emerald-200 text-emerald-800 rounded-full text-xs font-medium shadow-xs">
                 Location: {locationKeyword} 
-                <X className="h-3 w-3 cursor-pointer text-emerald-600 hover:text-emerald-900" onClick={() => { setLocationKeyword(""); setCurrentPage(1); }} />
+                <X className="h-3 w-3 cursor-pointer text-emerald-600 hover:text-emerald-900" onClick={() => { setLocationKeyword(""); resetPage(); }} />
               </span>
             )}
             {categoryFilter !== "all" && (
               <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-white border border-emerald-200 text-emerald-800 rounded-full text-xs font-medium shadow-xs">
                 Sector: {categoryFilter} 
-                <X className="h-3 w-3 cursor-pointer text-emerald-600 hover:text-emerald-900" onClick={() => { setCategoryFilter("all"); setCurrentPage(1); }} />
+                <X className="h-3 w-3 cursor-pointer text-emerald-600 hover:text-emerald-900" onClick={() => { setCategoryFilter("all"); resetPage(); }} />
               </span>
             )}
             {Object.entries(empTypes).filter(([_, v]) => v).map(([k]) => (
@@ -443,7 +549,7 @@ function JobsContent() {
               value={pageSize.toString()} 
               onValueChange={(val) => {
                 setPageSize(Number(val));
-                setCurrentPage(1);
+                resetPage();
               }}
             >
               <SelectTrigger className="w-[130px] bg-white border-gray-200 text-xs font-medium">
@@ -458,7 +564,7 @@ function JobsContent() {
           </div>
         </div>
 
-        <div className="flex flex-col lg:flex-row gap-8">
+        <div className="flex flex-col lg:flex-row gap-8 items-start">
           {/* Sidebar Filters */}
           <Box className="w-full lg:w-64 flex-shrink-0 bg-white border border-gray-200 rounded-2xl h-fit py-2 shadow-xs">
             {/* Type of Employment */}
@@ -514,33 +620,88 @@ function JobsContent() {
           </Box>
 
           {/* Job List Area */}
-          <div className="flex-grow bg-white rounded-2xl p-6 sm:p-8 shadow-xs border border-gray-200">
+          <div className="w-full lg:w-auto lg:flex-1 min-w-0 bg-white rounded-2xl p-6 sm:p-8 shadow-xs border border-gray-200">
             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-6 border-b border-gray-100 pb-4">
               <div>
-                <h2 className="text-xl font-bold text-gray-900">Available Positions</h2>
+                <h2 className="text-xl font-bold text-gray-900">
+                  {loading
+                    ? "Available Positions"
+                    : displayedJobs.length > 0
+                    ? "Available Positions"
+                    : "No Positions Available"}
+                </h2>
                 <p className="text-xs text-gray-500 mt-1">
-                  {totalJobs > 0
-                    ? `Showing ${(currentPage - 1) * pageSize + 1} - ${Math.min(currentPage * pageSize, totalJobs)} of ${totalJobs} roles (Page ${currentPage} of ${totalPages})`
-                    : "No jobs available"}
+                  {loading ? (
+                    "Loading positions..."
+                  ) : displayedJobs.length > 0 ? (
+                    hasActiveSidebarFilters ? (
+                      `Showing ${displayedJobs.length} matching ${displayedJobs.length === 1 ? "role" : "roles"}`
+                    ) : (
+                      `Showing ${(currentPage - 1) * pageSize + 1} - ${Math.min(currentPage * pageSize, effectiveTotalJobs)} of ${effectiveTotalJobs} roles (Page ${currentPage} of ${effectiveTotalPages})`
+                    )
+                  ) : (
+                    "0 positions match your active filters"
+                  )}
                 </p>
               </div>
-              <div className="flex items-center gap-2 mt-3 sm:mt-0">
-                <button 
-                  onClick={() => setViewMode('grid')}
-                  className={`p-1.5 rounded-lg transition-colors cursor-pointer ${viewMode === 'grid' ? 'text-emerald-700 bg-emerald-50' : 'text-gray-400 hover:text-gray-700 bg-gray-50'}`}
-                  title="Grid View"
-                >
-                  <LayoutGrid className="h-4 w-4" />
-                </button>
-                <button 
-                  onClick={() => setViewMode('list')}
-                  className={`p-1.5 rounded-lg transition-colors cursor-pointer ${viewMode === 'list' ? 'text-emerald-700 bg-emerald-50' : 'text-gray-400 hover:text-gray-700 bg-gray-50'}`}
-                  title="List View"
-                >
-                  <List className="h-4 w-4" />
-                </button>
-              </div>
+              {!loading && displayedJobs.length > 0 && (
+                <div className="flex items-center gap-2 mt-3 sm:mt-0">
+                  <button 
+                    onClick={() => setViewMode('grid')}
+                    className={`p-1.5 rounded-lg transition-colors cursor-pointer ${viewMode === 'grid' ? 'text-emerald-700 bg-emerald-50' : 'text-gray-400 hover:text-gray-700 bg-gray-50'}`}
+                    title="Grid View"
+                  >
+                    <LayoutGrid className="h-4 w-4" />
+                  </button>
+                  <button 
+                    onClick={() => setViewMode('list')}
+                    className={`p-1.5 rounded-lg transition-colors cursor-pointer ${viewMode === 'list' ? 'text-emerald-700 bg-emerald-50' : 'text-gray-400 hover:text-gray-700 bg-gray-50'}`}
+                    title="List View"
+                  >
+                    <List className="h-4 w-4" />
+                  </button>
+                </div>
+              )}
             </div>
+
+            {/* Matching News Banner if search term matches news */}
+            {matchingNews.length > 0 && (
+              <div className="mb-6 p-4 bg-emerald-50/80 border border-emerald-200 rounded-2xl flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-xs">
+                <div className="flex items-start md:items-center gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-emerald-700 text-white flex items-center justify-center shrink-0 shadow-xs">
+                    <Newspaper className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs font-bold uppercase tracking-wider text-emerald-800">
+                        News Stories Matching &quot;{searchKeyword}&quot;
+                      </span>
+                      <span className="text-[10px] bg-emerald-200 text-emerald-900 font-bold px-2 py-0.5 rounded-full">
+                        {matchingNews.length} found
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2 mt-1">
+                      {matchingNews.map((news) => (
+                        <Link
+                          key={news._id}
+                          href={`/news?search=${encodeURIComponent(news.title)}&articleId=${news._id}`}
+                          className="text-xs font-semibold text-emerald-950 hover:text-emerald-700 underline truncate max-w-xs"
+                        >
+                          • {news.title}
+                        </Link>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+                <Link
+                  href={`/news?search=${encodeURIComponent(searchKeyword)}`}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold rounded-xl shrink-0 transition-colors shadow-xs"
+                >
+                  <span>Explore in News</span>
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </Link>
+              </div>
+            )}
 
             {loading ? (
               <div className="py-16 text-center text-gray-500">
@@ -550,21 +711,41 @@ function JobsContent() {
             ) : displayedJobs.length > 0 ? (
               <div className={viewMode === 'list' ? "flex flex-col gap-4" : "grid grid-cols-1 md:grid-cols-2 gap-4"}>
                 {displayedJobs.map((job) => (
-                  <JobCard key={job.id} job={job} viewMode={viewMode} />
+                  <JobCard key={job.id} job={job} viewMode={viewMode} currentPage={currentPage} />
                 ))}
               </div>
             ) : (
               <div className="text-center py-16">
                 <p className="text-gray-500 font-medium">No environmental jobs found matching your filters.</p>
-                <Button onClick={handleResetFilters} className="mt-4 bg-[#315D40] hover:bg-[#254A32] text-white text-xs font-semibold rounded-lg">
-                  Reset All Filters
-                </Button>
+                {matchingNews.length > 0 ? (
+                  <div className="mt-4">
+                    <p className="text-xs text-emerald-800 font-medium mb-3">
+                      However, {matchingNews.length} news articles match &quot;{searchKeyword}&quot;.
+                    </p>
+                    <div className="flex justify-center gap-3">
+                      <Link
+                        href={`/news?search=${encodeURIComponent(searchKeyword)}`}
+                        className="inline-flex items-center gap-1 px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold rounded-lg shadow-xs transition-colors"
+                      >
+                        <Newspaper className="h-3.5 w-3.5" />
+                        <span>View Matching News</span>
+                      </Link>
+                      <Button onClick={handleResetFilters} variant="outline" className="text-xs font-semibold">
+                        Reset Job Filters
+                      </Button>
+                    </div>
+                  </div>
+                ) : (
+                  <Button onClick={handleResetFilters} className="mt-4 bg-[#315D40] hover:bg-[#254A32] text-white text-xs font-semibold rounded-lg">
+                    Reset All Filters
+                  </Button>
+                )}
               </div>
             )}
 
             {/* Pagination Controls */}
-            {totalPages > 1 && (
-              <div className="flex justify-center items-center gap-1.5 mt-8 pt-6 border-t border-gray-100">
+            {!loading && displayedJobs.length > 0 && effectiveTotalPages > 1 && (
+              <div className="flex justify-center items-center gap-1.5 mt-8 pt-6 border-t border-gray-100 flex-wrap">
                 <Button 
                   variant="outline" 
                   size="icon" 
@@ -574,7 +755,7 @@ function JobsContent() {
                 >
                   <ChevronLeft className="h-4 w-4" />
                 </Button>
-                {getPaginationRange(currentPage, totalPages).map((p, idx) => (
+                {getPaginationRange(currentPage, effectiveTotalPages).map((p, idx) => (
                   typeof p === 'number' ? (
                     <Button
                       key={p}
@@ -598,7 +779,7 @@ function JobsContent() {
                   size="icon" 
                   className="h-8 w-8 text-gray-600 rounded-lg border-gray-200"
                   onClick={() => handlePageChange(currentPage + 1)}
-                  disabled={currentPage === totalPages}
+                  disabled={currentPage === effectiveTotalPages}
                 >
                   <ChevronRight className="h-4 w-4" />
                 </Button>

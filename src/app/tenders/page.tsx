@@ -54,7 +54,21 @@ function TendersContent() {
 
   const [viewMode, setViewMode] = useState<'list' | 'grid'>('list');
   const [pageSize, setPageSize] = useState<number>(6);
-  const [currentPage, setCurrentPage] = useState<number>(1);
+  const [currentPage, setCurrentPage] = useState<number>(() => {
+    const pageParam = searchParams.get("page");
+    if (pageParam) {
+      const p = parseInt(pageParam, 10);
+      if (!isNaN(p) && p > 0) return p;
+    }
+    if (typeof window !== 'undefined') {
+      const saved = sessionStorage.getItem("tenders_currentPage");
+      if (saved) {
+        const p = parseInt(saved, 10);
+        if (!isNaN(p) && p > 0) return p;
+      }
+    }
+    return 1;
+  });
   const [sortBy, setSortBy] = useState<string>("latest");
   const [tenders, setTenders] = useState<Tender[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -68,13 +82,63 @@ function TendersContent() {
   const [orgLocationKeyword, setOrgLocationKeyword] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("all");
 
+  const resetPage = () => {
+    setCurrentPage(1);
+    if (typeof window !== 'undefined') {
+      sessionStorage.setItem("tenders_currentPage", "1");
+      const params = new URLSearchParams(window.location.search);
+      if (params.has("page")) {
+        params.delete("page");
+        const qs = params.toString();
+        const newUrl = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
+        window.history.replaceState(null, "", newUrl);
+      }
+    }
+  };
+
   useEffect(() => {
     const q = searchParams.get("search");
     if (q) {
       setSearchKeyword(q);
-      setCurrentPage(1);
+    }
+    const p = searchParams.get("page");
+    if (p) {
+      const pageNum = parseInt(p, 10);
+      if (!isNaN(pageNum) && pageNum > 0) {
+        setCurrentPage(pageNum);
+        if (typeof window !== 'undefined') {
+          sessionStorage.setItem("tenders_currentPage", String(pageNum));
+        }
+      }
     }
   }, [searchParams]);
+
+  useEffect(() => {
+    const handlePopState = () => {
+      const params = new URLSearchParams(window.location.search);
+      const p = params.get("page");
+      if (p) {
+        const pageNum = parseInt(p, 10);
+        if (!isNaN(pageNum) && pageNum > 0) {
+          setCurrentPage(pageNum);
+          sessionStorage.setItem("tenders_currentPage", String(pageNum));
+          return;
+        }
+      }
+      const saved = sessionStorage.getItem("tenders_currentPage");
+      if (saved) {
+        const pageNum = parseInt(saved, 10);
+        if (!isNaN(pageNum) && pageNum > 0) {
+          setCurrentPage(pageNum);
+          return;
+        }
+      }
+      setCurrentPage(1);
+    };
+
+    window.addEventListener("popstate", handlePopState);
+    return () => window.removeEventListener("popstate", handlePopState);
+  }, []);
 
   // Sidebar Checkbox states
   const [orgGovt, setOrgGovt] = useState(false);
@@ -232,7 +296,20 @@ function TendersContent() {
   const handlePageChange = (page: number) => {
     if (page >= 1 && page <= totalPages && page !== currentPage) {
       setCurrentPage(page);
-      tendersTopRef.current?.scrollIntoView({ behavior: "smooth" });
+      if (typeof window !== 'undefined') {
+        sessionStorage.setItem("tenders_currentPage", String(page));
+        tendersTopRef.current?.scrollIntoView({ behavior: "smooth" });
+
+        const params = new URLSearchParams(window.location.search);
+        if (page > 1) {
+          params.set("page", String(page));
+        } else {
+          params.delete("page");
+        }
+        const qs = params.toString();
+        const newUrl = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
+        window.history.pushState(null, "", newUrl);
+      }
     }
   };
 
@@ -464,7 +541,7 @@ function TendersContent() {
       </div>
 
       {/* Content Layout (Sidebar + List) */}
-      <div className="flex flex-col lg:flex-row gap-8">
+      <div className="flex flex-col lg:flex-row gap-8 items-start">
         {/* Sidebar Filter Panel */}
         <Box className="w-full lg:w-64 flex-shrink-0 bg-white border border-gray-200 rounded-2xl h-fit py-2 shadow-2xs">
           {/* Organization Type */}
@@ -536,7 +613,7 @@ function TendersContent() {
         </Box>
 
         {/* Tender Listing Cards Block */}
-        <div className="flex-grow bg-white rounded-3xl p-6 md:p-8 shadow-xs border border-gray-100">
+        <div className="w-full lg:w-auto lg:flex-1 min-w-0 bg-white rounded-3xl p-6 md:p-8 shadow-xs border border-gray-100">
           {/* Header Row of Listing Block */}
           <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-6 border-b border-gray-100 pb-5">
             <div className="mb-4 sm:mb-0">
@@ -576,7 +653,7 @@ function TendersContent() {
           ) : displayedTenders.length > 0 ? (
             <div className={viewMode === 'list' ? "flex flex-col gap-4" : "grid grid-cols-1 md:grid-cols-2 gap-4"}>
               {displayedTenders.map((tender) => (
-                <TenderCard key={tender.id} tender={tender} viewMode={viewMode} />
+                <TenderCard key={tender.id} tender={tender} viewMode={viewMode} currentPage={currentPage} />
               ))}
             </div>
           ) : (

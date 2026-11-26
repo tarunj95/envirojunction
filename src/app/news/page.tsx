@@ -71,18 +71,26 @@ function NewsContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const searchKeyword = searchParams.get("search") || "";
+  const paramArticleId = searchParams.get("articleId") || searchParams.get("id");
 
   const [page, setPage] = useState<number>(1);
   const [articles, setArticles] = useState<NewsArticle[]>([]);
+  const [directArticle, setDirectArticle] = useState<NewsArticle | null>(null);
   const [pagination, setPagination] = useState<PaginationInfo | null>(null);
   const [initialLoading, setInitialLoading] = useState<boolean>(true);
   const [loadingMore, setLoadingMore] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
 
   const [currentView, setCurrentView] = useState<{ page: "home" | "article"; articleId: string | null }>({
-    page: "home",
-    articleId: null,
+    page: paramArticleId ? "article" : "home",
+    articleId: paramArticleId || null,
   });
+
+  useEffect(() => {
+    if (paramArticleId) {
+      setCurrentView({ page: "article", articleId: paramArticleId });
+    }
+  }, [paramArticleId]);
   const [activeStoryIdx, setActiveStoryIdx] = useState<number>(0);
   const [isStoryViewerOpen, setIsStoryViewerOpen] = useState<boolean>(false);
   const [storyProgress, setStoryProgress] = useState<number>(0);
@@ -280,6 +288,18 @@ function NewsContent() {
     };
   }, [isStoryViewerOpen, activeStoryIdx, isStoryPaused, storiesData]);
 
+  // Close story viewer on Escape key press
+  useEffect(() => {
+    if (!isStoryViewerOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setIsStoryViewerOpen(false);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [isStoryViewerOpen]);
+
   const handleNextStory = () => {
     setStoryProgress(0);
     if (activeStoryIdx < storiesData.length - 1) {
@@ -303,12 +323,56 @@ function NewsContent() {
     setIsStoryPaused(false);
   };
 
+  useEffect(() => {
+    if (currentView.page === "article" && currentView.articleId) {
+      const found = articles.find((art) => art.id === currentView.articleId);
+      if (found) {
+        setDirectArticle(found);
+      } else {
+        api.get(`/news/${currentView.articleId}`)
+          .then((res) => {
+            const item = res.data;
+            if (item) {
+              const rawDate = item.createdAt || item.date || item.updatedAt;
+              let formattedDate = "Recently";
+              if (rawDate) {
+                try {
+                  formattedDate = new Date(rawDate).toLocaleDateString("en-GB", {
+                    day: "2-digit",
+                    month: "short",
+                    year: "numeric",
+                  });
+                } catch (_) {}
+              }
+              const excerpt = item.description || item.summary || item.content || "";
+              const words = excerpt.split(" ").filter(Boolean).length;
+              setDirectArticle({
+                id: item._id || String(item.id),
+                type: item.content_type === "youtube" ? "youtube" : "article",
+                aspectRatio: "aspect-video",
+                title: item.title,
+                excerpt,
+                imageUrl: item.image || item.image_url || item.imageUrl || "https://images.unsplash.com/photo-1451187580459-43490279c0fa?auto=format&fit=crop&q=80&w=800",
+                publishedDate: formattedDate,
+                readTime: item.read_time || `${Math.max(2, Math.ceil(words / 40))} mins read`,
+                author: item.author || item.source_name || "Editorial Team",
+                category: item.category || item.domain_category || "Sustainability",
+                rawDate: rawDate || "",
+                sourceUrl: item.url || item.link || "",
+              });
+            }
+          })
+          .catch(() => {});
+      }
+    }
+  }, [currentView, articles]);
+
   const activeArticle = useMemo(() => {
     if (currentView.page === "article" && currentView.articleId) {
-      return articles.find((art) => art.id === currentView.articleId) || articles[0] || null;
+      return directArticle || articles.find((art) => art.id === currentView.articleId) || articles[0] || null;
     }
     return null;
-  }, [currentView, articles]);
+  }, [currentView, articles, directArticle]);
 
   return (
     <div className="min-h-screen bg-[#F8F9FA] text-slate-900 font-sans selection:bg-emerald-100 selection:text-emerald-900 pb-16">
@@ -628,13 +692,13 @@ function NewsContent() {
       {/* FULL SCREEN STORY OVERLAY */}
       {isStoryViewerOpen && storiesData.length > 0 && (
         <div
-          className="fixed inset-0 z-50 bg-slate-950/95 flex flex-col items-center justify-center select-none"
-          onMouseDown={() => setIsStoryPaused(true)}
-          onMouseUp={() => setIsStoryPaused(false)}
-          onTouchStart={() => setIsStoryPaused(true)}
-          onTouchEnd={() => setIsStoryPaused(false)}
+          className="fixed inset-0 z-50 bg-slate-950/95 flex flex-col items-center justify-center select-none cursor-pointer"
+          onClick={() => setIsStoryViewerOpen(false)}
         >
-          <div className="absolute top-4 inset-x-0 max-w-lg mx-auto px-4 z-50 flex gap-1.5">
+          <div
+            className="absolute top-4 inset-x-0 max-w-lg mx-auto px-4 z-50 flex gap-1.5"
+            onClick={(e) => e.stopPropagation()}
+          >
             {storiesData.map((_, index) => {
               let width = "0%";
               if (index < activeStoryIdx) width = "100%";
@@ -650,7 +714,14 @@ function NewsContent() {
             })}
           </div>
 
-          <div className="relative w-full max-w-lg h-full max-h-screen md:h-[85vh] md:rounded-3xl overflow-hidden bg-black shadow-2xl flex flex-col justify-between">
+          <div
+            onClick={(e) => e.stopPropagation()}
+            onMouseDown={() => setIsStoryPaused(true)}
+            onMouseUp={() => setIsStoryPaused(false)}
+            onTouchStart={() => setIsStoryPaused(true)}
+            onTouchEnd={() => setIsStoryPaused(false)}
+            className="relative w-full max-w-lg h-full max-h-screen md:h-[85vh] md:rounded-3xl overflow-hidden bg-black shadow-2xl flex flex-col justify-between cursor-default"
+          >
             <img
               src={storiesData[activeStoryIdx]?.imageUrl}
               alt={storiesData[activeStoryIdx]?.title}

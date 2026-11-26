@@ -38,8 +38,13 @@ import {
   SlidersHorizontal,
   Compass,
   Building2,
-  FolderLock
+  FolderLock,
+  Linkedin,
+  MessageCircle,
+  Copy,
 } from "lucide-react";
+import { shareToSocial, copyShareLink, getShareableUrl, SocialPlatform } from "@/utils/share";
+import { useToast } from "@/hooks/use-toast";
 
 interface PageProps {
   params: Promise<{ id: string }>;
@@ -51,6 +56,33 @@ export default function TenderDetailPage({ params }: PageProps) {
   const [isSaved, setIsSaved] = useState(false);
   const [tender, setTender] = useState<any>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [isCopied, setIsCopied] = useState(false);
+  const { toast } = useToast();
+
+  const handleShareTender = (platform: SocialPlatform) => {
+    toast({
+      title: `Sharing on ${platform === 'twitter' ? 'Twitter / X' : platform.charAt(0).toUpperCase() + platform.slice(1)}`,
+      description: "Opening share window...",
+    });
+    shareToSocial(platform, {
+      path: `/tenders/${tender?._id || id}`,
+      title: tender?.title || "Environmental Tender",
+      company: tender?.authority || "",
+    });
+  };
+
+  const handleCopyTenderLink = async () => {
+    const url = getShareableUrl(undefined, `/tenders/${tender?._id || id}`);
+    const success = await copyShareLink(url);
+    if (success) {
+      setIsCopied(true);
+      toast({
+        title: "Link Copied!",
+        description: "Tender link copied to clipboard.",
+      });
+      setTimeout(() => setIsCopied(false), 2000);
+    }
+  };
 
   useEffect(() => {
     const fetchTender = async () => {
@@ -212,13 +244,29 @@ export default function TenderDetailPage({ params }: PageProps) {
     }
   ];
 
+  const handleBack = () => {
+    if (typeof window !== 'undefined') {
+      const fromPage = new URLSearchParams(window.location.search).get("fromPage");
+      if (window.history.length > 1) {
+        router.back();
+      } else if (fromPage) {
+        router.push(`/tenders?page=${fromPage}`);
+      } else {
+        const savedPage = sessionStorage.getItem("tenders_currentPage");
+        router.push(savedPage && savedPage !== "1" ? `/tenders?page=${savedPage}` : '/tenders');
+      }
+    } else {
+      router.back();
+    }
+  };
+
   return (
     <div className="w-full space-y-8 bg-[#F7F9FB] -mt-6 -mx-4 px-4 py-8 md:-mx-8 md:px-8">
       {/* Title Header Card */}
       <div className="bg-white border border-gray-200/60 rounded-3xl p-6 md:p-8 flex flex-col md:flex-row md:items-center justify-between gap-6 shadow-sm">
         <div className="space-y-4 max-w-3xl">
           <button 
-            onClick={() => router.back()} 
+            onClick={handleBack} 
             className="flex items-center gap-2 text-xs font-semibold text-gray-500 hover:text-gray-900 transition-colors uppercase tracking-wider"
           >
             <ArrowLeft className="h-4 w-4" />
@@ -562,25 +610,61 @@ export default function TenderDetailPage({ params }: PageProps) {
                     isSaved ? "bg-emerald-50 text-emerald-800 border-emerald-200" : "hover:bg-gray-50 text-gray-700"
                   }`}
                 >
-                  {isSaved ? "Saved" : "Save job"}
+                  {isSaved ? "Saved" : "Save Tender"}
                 </Button>
               </div>
 
               <div className="flex items-center gap-2">
                 <span className="text-sm font-semibold text-gray-400">Share this:</span>
-                <div className="flex items-center gap-1.5">
-                  <a href="#" className="h-8 w-8 rounded-lg border border-gray-200 hover:border-gray-300 hover:bg-gray-50 flex items-center justify-center text-gray-400 hover:text-gray-600 transition-colors">
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <button 
+                    type="button"
+                    onClick={() => handleShareTender('facebook')}
+                    className="h-8 w-8 rounded-lg border border-gray-200 hover:border-[#1877F2] hover:bg-[#1877F2]/10 flex items-center justify-center text-gray-400 hover:text-[#1877F2] transition-colors cursor-pointer"
+                    title="Share on Facebook"
+                  >
                     <Facebook className="h-4 w-4" />
-                  </a>
-                  <a href="#" className="h-8 w-8 rounded-lg border border-gray-200 hover:border-gray-300 hover:bg-gray-50 flex items-center justify-center text-gray-400 hover:text-gray-600 transition-colors">
+                  </button>
+                  <button 
+                    type="button"
+                    onClick={() => handleShareTender('twitter')}
+                    className="h-8 w-8 rounded-lg border border-gray-200 hover:border-[#1DA1F2] hover:bg-[#1DA1F2]/10 flex items-center justify-center text-gray-400 hover:text-[#1DA1F2] transition-colors cursor-pointer"
+                    title="Share on Twitter / X"
+                  >
                     <Twitter className="h-4 w-4" />
-                  </a>
-                  <a href="#" className="h-8 w-8 rounded-lg border border-gray-200 hover:border-gray-300 hover:bg-gray-50 flex items-center justify-center text-gray-400 hover:text-gray-600 transition-colors">
-                    <Globe className="h-4 w-4" />
-                  </a>
-                  <a href="#" className="h-8 w-8 rounded-lg border border-gray-200 hover:border-gray-300 hover:bg-gray-50 flex items-center justify-center text-gray-400 hover:text-gray-600 transition-colors">
+                  </button>
+                  <button 
+                    type="button"
+                    onClick={() => handleShareTender('linkedin')}
+                    className="h-8 w-8 rounded-lg border border-gray-200 hover:border-[#0A66C2] hover:bg-[#0A66C2]/10 flex items-center justify-center text-gray-400 hover:text-[#0A66C2] transition-colors cursor-pointer"
+                    title="Share on LinkedIn"
+                  >
+                    <Linkedin className="h-4 w-4" />
+                  </button>
+                  <button 
+                    type="button"
+                    onClick={() => handleShareTender('whatsapp')}
+                    className="h-8 w-8 rounded-lg border border-gray-200 hover:border-[#25D366] hover:bg-[#25D366]/10 flex items-center justify-center text-gray-400 hover:text-[#25D366] transition-colors cursor-pointer"
+                    title="Share on WhatsApp"
+                  >
+                    <MessageCircle className="h-4 w-4" />
+                  </button>
+                  <button 
+                    type="button"
+                    onClick={handleCopyTenderLink}
+                    className="h-8 w-8 rounded-lg border border-gray-200 hover:border-emerald-600 hover:bg-emerald-50 flex items-center justify-center text-gray-400 hover:text-emerald-700 transition-colors cursor-pointer"
+                    title="Copy Link"
+                  >
+                    {isCopied ? <Check className="h-4 w-4 text-emerald-600" /> : <Globe className="h-4 w-4" />}
+                  </button>
+                  <button 
+                    type="button"
+                    onClick={() => handleShareTender('email')}
+                    className="h-8 w-8 rounded-lg border border-gray-200 hover:border-gray-300 hover:bg-gray-50 flex items-center justify-center text-gray-400 hover:text-gray-600 transition-colors cursor-pointer"
+                    title="Share via Email"
+                  >
                     <Mail className="h-4 w-4" />
-                  </a>
+                  </button>
                 </div>
               </div>
             </div>

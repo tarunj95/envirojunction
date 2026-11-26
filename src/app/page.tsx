@@ -141,7 +141,7 @@ function HomeContent() {
 
   useEffect(() => {
     const q = searchParams.get("search");
-    if (q) setSearchQuery(q);
+    setSearchQuery(q || "");
   }, [searchParams]);
   const [showHiringModal, setShowHiringModal] = useState(false);
   const [hiringFormSubmitted, setHiringFormSubmitted] = useState(false);
@@ -164,6 +164,7 @@ function HomeContent() {
   const [loadingMore, setLoadingMore] = useState(false);
   const [hasNextPage, setHasNextPage] = useState(true);
   const observerTarget = useRef<HTMLDivElement | null>(null);
+  const isFetchingRef = useRef(false);
 
   const filteredItems = useMemo(() => {
     if (!searchQuery.trim()) return feedItems;
@@ -222,14 +223,17 @@ function HomeContent() {
   }, [router]);
 
   // Step 2: Fetch feed items when profile is verified to be > 70%
-  const fetchPage = useCallback(async (targetPage: number) => {
+  const fetchPage = useCallback(async (targetPage: number, queryParam?: string) => {
     if (targetPage === 1) setLoading(true);
     else setLoadingMore(true);
 
     try {
+      const activeSearch = queryParam !== undefined ? queryParam : searchQuery;
+      const searchParams = activeSearch.trim() ? { search: activeSearch.trim() } : {};
+
       const [newsRes, jobsRes] = await Promise.all([
-        api.get("/news", { params: { page: targetPage, limit: 6 } }).catch(() => null),
-        api.get("/jobs", { params: { page: targetPage, limit: 6 } }).catch(() => null),
+        api.get("/news", { params: { page: targetPage, limit: 6, ...searchParams } }).catch(() => null),
+        api.get("/jobs", { params: { page: targetPage, limit: 6, ...searchParams } }).catch(() => null),
       ]);
 
       const newsData = newsRes?.data ? newsRes.data : { data: [], pagination: { hasNext: false } };
@@ -250,6 +254,7 @@ function HomeContent() {
       const combined = [...newsItems, ...jobsItems].sort((a, b) => b.sortDate - a.sortDate);
 
       setNewsOnly((prev) => {
+        if (targetPage === 1) return newsItems;
         const newUnique = newsItems.filter((n: any) => !prev.some((p) => p._id === n._id));
         return [...prev, ...newUnique];
       });
@@ -270,22 +275,26 @@ function HomeContent() {
     } finally {
       setLoading(false);
       setLoadingMore(false);
+      isFetchingRef.current = false;
     }
-  }, []);
+  }, [searchQuery]);
 
   useEffect(() => {
     if (!checkingProfile && (isOrganisation || isAdmin || profileScore > 70)) {
-      fetchPage(1);
+      setPage(1);
+      fetchPage(1, searchQuery);
     }
-  }, [checkingProfile, profileScore, isOrganisation, isAdmin, fetchPage]);
+  }, [checkingProfile, profileScore, isOrganisation, isAdmin, fetchPage, searchQuery]);
 
   const loadNextPage = useCallback(() => {
-    if (!loading && !loadingMore && hasNextPage && filteredItems.length > 0) {
-      const nextP = page + 1;
-      setPage(nextP);
-      fetchPage(nextP);
+    if (isFetchingRef.current || loading || loadingMore || !hasNextPage || filteredItems.length === 0) {
+      return;
     }
-  }, [loading, loadingMore, hasNextPage, page, fetchPage, filteredItems.length]);
+    isFetchingRef.current = true;
+    const nextP = page + 1;
+    setPage(nextP);
+    fetchPage(nextP, searchQuery);
+  }, [loading, loadingMore, hasNextPage, page, fetchPage, filteredItems.length, searchQuery]);
 
   // Infinite Scroll Observer
   useEffect(() => {
@@ -374,6 +383,18 @@ function HomeContent() {
       if (progressTimerRef.current) clearInterval(progressTimerRef.current);
     };
   }, [isStoryViewerOpen, activeStoryIdx, isStoryPaused, storiesData]);
+
+  // Close story viewer on Escape key press
+  useEffect(() => {
+    if (!isStoryViewerOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setIsStoryViewerOpen(false);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [isStoryViewerOpen]);
 
   const handleNextStory = () => {
     setStoryProgress(0);
@@ -550,7 +571,7 @@ function HomeContent() {
 
   // PROFILE COMPLETE (> 70%): SHOW FULL HOME STREAM
   return (
-    <div className="min-h-screen text-slate-900 font-sans selection:bg-emerald-100 selection:text-emerald-900 pb-20 bg-slate-50 w-full">
+    <div className="min-h-screen text-slate-900 font-sans selection:bg-emerald-100 selection:text-emerald-900 bg-slate-50 w-full">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-8 sm:space-y-10 w-full">
         {/* STORIES TRAY */}
         {storiesData.length > 0 && (
@@ -612,7 +633,7 @@ function HomeContent() {
         {/* BOTTOM LAYOUT: LATEST ARTICLES FEED & SIDEBAR */}
         <div className="flex flex-col lg:flex-row gap-8 items-start w-full">
           {/* LEFT COLUMN: LATEST POSTS FEED */}
-          <section className="flex-1 min-w-0 w-full space-y-8">
+          <section className="flex-1 min-w-0 w-full space-y-8 pb-16">
             {loading ? (
               <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-2 xl:grid-cols-3 gap-5">
                 {[1, 2, 3, 4, 5, 6].map((n) => (
@@ -720,7 +741,7 @@ function HomeContent() {
                 </div>
 
                 {/* Loading & Infinite Scroll Target */}
-                <div ref={observerTarget} className="py-8 flex justify-center">
+                <div ref={observerTarget} className="py-8 min-h-[80px] flex items-center justify-center">
                   {loadingMore && (
                     <div className="flex items-center gap-2 text-[#315D40] font-semibold text-sm">
                       <span className="w-5 h-5 border-2 border-[#315D40] border-t-transparent rounded-full animate-spin"></span>
@@ -736,7 +757,7 @@ function HomeContent() {
           </section>
 
           {/* RIGHT COLUMN: SIDEBAR */}
-          <aside className="w-full lg:w-80 xl:w-[340px] shrink-0 space-y-6 lg:sticky lg:top-24 self-start">
+          <aside className="w-full lg:w-80 xl:w-[340px] shrink-0 space-y-6 lg:sticky lg:top-24 self-start lg:max-h-[calc(100vh-7rem)] lg:overflow-y-auto lg:overscroll-contain scrollbar-none p-1 pb-6 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
             {/* Trending Now Widget */}
             <div className="p-6 bg-white border border-gray-100 rounded-[2rem] shadow-xs space-y-5">
               <h3 className="text-lg font-bold text-gray-900 border-b border-gray-50 pb-2">Trending Now</h3>
@@ -803,13 +824,13 @@ function HomeContent() {
       {/* STORIES LIGHTBOX */}
       {isStoryViewerOpen && storiesData.length > 0 && (
         <div
-          className="fixed inset-0 z-50 bg-slate-950/95 flex flex-col items-center justify-center select-none"
-          onMouseDown={() => setIsStoryPaused(true)}
-          onMouseUp={() => setIsStoryPaused(false)}
-          onTouchStart={() => setIsStoryPaused(true)}
-          onTouchEnd={() => setIsStoryPaused(false)}
+          className="fixed inset-0 z-50 bg-slate-950/95 flex flex-col items-center justify-center select-none cursor-pointer"
+          onClick={() => setIsStoryViewerOpen(false)}
         >
-          <div className="absolute top-4 inset-x-0 max-w-lg mx-auto px-4 z-50 flex gap-1.5">
+          <div
+            className="absolute top-4 inset-x-0 max-w-lg mx-auto px-4 z-50 flex gap-1.5"
+            onClick={(e) => e.stopPropagation()}
+          >
             {storiesData.map((_, index) => {
               let width = "0%";
               if (index < activeStoryIdx) width = "100%";
@@ -825,7 +846,14 @@ function HomeContent() {
             })}
           </div>
 
-          <div className="relative w-full max-w-lg h-full max-h-screen md:h-[85vh] md:rounded-3xl overflow-hidden bg-black shadow-2xl flex flex-col justify-between">
+          <div
+            onClick={(e) => e.stopPropagation()}
+            onMouseDown={() => setIsStoryPaused(true)}
+            onMouseUp={() => setIsStoryPaused(false)}
+            onTouchStart={() => setIsStoryPaused(true)}
+            onTouchEnd={() => setIsStoryPaused(false)}
+            className="relative w-full max-w-lg h-full max-h-screen md:h-[85vh] md:rounded-3xl overflow-hidden bg-black shadow-2xl flex flex-col justify-between cursor-default"
+          >
             <img
               src={storiesData[activeStoryIdx]?.imageUrl}
               alt={storiesData[activeStoryIdx]?.title}

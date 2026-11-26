@@ -14,13 +14,13 @@ export function Footer() {
               Engineered excellence for the modern human. Our platform integrates advanced AI with traditional physical mastery.
             </p>
             <div className="flex gap-4 mt-8">
-              <a href="#" className="w-10 h-10 rounded-full bg-white/5 flex items-center justify-center hover:bg-accent hover:text-background transition-colors">
+              <a href="https://www.instagram.com/envirojunction/" target="_blank" rel="noopener noreferrer" className="w-10 h-10 rounded-full bg-white/5 flex items-center justify-center hover:bg-accent hover:text-background transition-colors" title="Instagram">
                 <Instagram className="w-5 h-5" />
               </a>
-              <a href="#" className="w-10 h-10 rounded-full bg-white/5 flex items-center justify-center hover:bg-accent hover:text-background transition-colors">
+              <a href="https://twitter.com/envirojunction" target="_blank" rel="noopener noreferrer" className="w-10 h-10 rounded-full bg-white/5 flex items-center justify-center hover:bg-accent hover:text-background transition-colors" title="Twitter / X">
                 <Twitter className="w-5 h-5" />
               </a>
-              <a href="#" className="w-10 h-10 rounded-full bg-white/5 flex items-center justify-center hover:bg-accent hover:text-background transition-colors">
+              <a href="https://www.linkedin.com/company/enviro-junction/" target="_blank" rel="noopener noreferrer" className="w-10 h-10 rounded-full bg-white/5 flex items-center justify-center hover:bg-accent hover:text-background transition-colors" title="LinkedIn">
                 <Linkedin className="w-5 h-5" />
               </a>
             </div>

@@ -25,6 +25,7 @@ export type Job = {
   responsibilities?: string;
   requirements?: string;
   sourceUrl?: string;
+  deadline?: string;
 };
 
 export type Tender = {
